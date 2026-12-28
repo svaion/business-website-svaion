@@ -16,3 +16,27 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+  # What the team publishes from /admin/. Only the site container reaches it, through nginx; the site runs without it.
+  projects:
+    build:
+      context: .
+      target: projects
+    image: svaion-projects
+    init: true
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 256m
+    volumes:
+      - projects:/data
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+# Projects, photos, the password's hash, and backups. Rebuilding keeps it; "docker compose down --volumes" deletes it.
+volumes:
+  projects:
+    name: svaion-projects

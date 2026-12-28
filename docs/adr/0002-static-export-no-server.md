@@ -1,5 +1,7 @@
 # Static export, with no server and no database
 
+> Still true of the pages themselves. The projects page and its admin add one small service beside them: see [0004](./0004-projects-service-beside-the-static-site.md).
+
 The site is built with `output: "export"` and deployed as plain files to a CDN host (Cloudflare Pages, Netlify, or S3 with CloudFront). Every call to action is an email link to a contact channel, so nothing is submitted, stored, or personalized, and a server would only add cost, patching, and an attack surface.
 
 ## Consequences

@@ -1,6 +1,6 @@
 # Svaion Technologies website
 
-svaiontech.com: Next.js 16 and TypeScript, organized with domain-driven design, exported as static files.
+svaiontech.com: Next.js 16 and TypeScript, organized with domain-driven design, exported as static files. One small service beside it stores the projects the team publishes from `/admin/`.
 
 ```bash
 npm install
@@ -9,6 +9,7 @@ npm test           # domain rules and copy parity (Vitest)
 npm run lint       # includes the layer rule below
 npm run typecheck
 npm run build      # static site in out/, with security headers (see Deploying)
+npm run projects   # the projects service, on http://127.0.0.1:8081 (see The projects admin)
 npm run preview    # serve out/ the way Cloudflare Pages does, on http://127.0.0.1:4173
 npm run parity     # with preview running: diff the homepage against reference/ (needs Chromium and ImageMagick)
 npm run check:csp  # with preview running: load every page in Chromium; fails on a CSP violation or broken behaviour
@@ -19,6 +20,8 @@ npm run check:csp  # with preview running: load every page in Chromium; fails on
 Every pull request runs `.github/workflows/ci.yml`. Its two jobs must pass before anything merges into `main`:
 - **Test, lint, and build** runs the type check, lint, tests, and build, then loads every page in Chrome with the security headers on.
 - **Docker image** builds the container and checks its pages, redirects, 404s, and headers.
+
+The first job also runs the projects service; the second also runs both containers together.
 
 After both pass on a push to `main`, **Deploy to Lightsail** updates svaiontech.com (see Deploying to Lightsail).
 
@@ -43,7 +46,9 @@ docker build --target export --output type=local,dest=out .   # only the static 
 ## Pages
 
 - `/`: the homepage
+- `/projects/`: real projects, published from the admin page
 - `/privacy/`: the privacy notice
+- `/admin/`: where the team manages projects; not linked from anywhere, and kept out of search engines
 - `404.html`: served for any unknown address
 - `robots.txt`, `sitemap.xml`, and the link-preview image at `/opengraph-image/share.png`
 - `/brand/svaion-ai-88.png`: the logo in the team's email signature, which loads it from this exact URL. Don't rename or move it; to change the logo, replace the file. It comes from `brand/stationery/email-signature/` in the brand kit.
@@ -57,15 +62,17 @@ src/
     offering/          service lines, audience segments, MVP window, engagement commitments
     delivery/          the Discover → Build → Launch → Support path; accountability rules
     showcase/          illustrative scenarios of AI-assisted, human-led work
+    portfolio/         real projects: what a draft and a published one need
     privacy/           personal data, purposes, retention, and rights under the Data Privacy Act of 2012
     shared/            invariant() and series formatting
   application/         read models: each page's words, composed from the contexts
     site/              the nav, footer, and routes every page shares
-    homepage/ privacy/ not-found/ share/
+    homepage/ projects/ admin/ privacy/ not-found/ share/
   ui/                  markup and motion only; renders the views
-    SiteFrame.tsx sections/ brand/ behavior/ styles/
+    SiteFrame.tsx sections/ projects/ admin/ brand/ behavior/ styles/
   assets/              fonts and logo used only at build time, for the share image
   app/                 Next.js routes, metadata, icons
+server/projects/       the projects service: plain Node.js, no packages
 reference/homepage-v10.html  the approved homepage design; the build must match it
 GLOSSARY-MAP.md              the ubiquitous language, one glossary per context
 docs/adr/                    why it is built this way
@@ -75,7 +82,30 @@ Dockerfile, compose.yaml     the container build (see Docker)
 
 Dependencies point one way: `app → ui → application → contexts`. ESLint rejects imports that go backward (`npm run lint`).
 
+## The projects admin
+
+The team adds, edits, reorders, hides, and deletes projects at `/admin/`, behind one shared password. Changes reach new visitors at once, and pages already open within 15 seconds. Get a client's permission before publishing their name or screenshots.
+
+**Set or change the password** (at least 12 characters). This logs everyone out, so do it whenever someone leaves the team:
+```bash
+cd ~/svaion-site && docker compose exec projects node server/projects/set-password.ts
+```
+Until a password is set, nobody can log in. Five wrong passwords block that address for 15 minutes.
+
+**Where it is kept.** Everything is in the Docker volume `svaion-projects`, which deploys and rebuilds leave alone. Never run `docker compose down --volumes` on the server: it deletes the projects and their backups.
+
+**Backups.** The service keeps one complete copy a day for 14 days, in `/data/backups` in the same volume. They undo mistakes, not a lost server: turn on automatic snapshots for the instance in Lightsail for that. To go back to a day:
+```bash
+docker compose stop projects
+docker compose run --rm projects sh -c 'cp /data/backups/2026-12-28/projects.json /data/ && cp -n /data/backups/2026-12-28/photos/* /data/photos/'
+docker compose up -d --wait
+```
+
+**Locally:** `npm run projects:password` once, then `npm run projects` and `npm run preview` side by side after a build. The data goes in `.projects-data/`. `npm run dev` shows the pages, but without the service.
+
 ## Changing content
+
+- Projects are the exception to everything below: they change at `/admin/`, not in code.
 
 - A fact (an email, the MVP window, a service line, a scenario, a retention period) changes in its context, once. Every sentence that uses it updates with it.
 - Headings and button labels are in each page's `copy.ts` under `src/application/`. Approved messages and headings need CEO and COO sign-off, scenarios and AI claims need the CTO's, and the privacy notice also needs legal review.
@@ -89,7 +119,7 @@ Dependencies point one way: `app → ui → application → contexts`. ESLint re
 
 ## Deploying
 
-`npm run build` writes plain HTML, CSS, and JavaScript to `out/`. There is no server and no database (docs/adr/0002).
+`npm run build` writes plain HTML, CSS, and JavaScript to `out/`. The pages need no server and no database (docs/adr/0002). `/projects/` and `/admin/` also need the projects service (docs/adr/0004): on a static host alone, the projects page says its projects can't be loaded.
 
 On Cloudflare Pages, use:
 - build command `npm run build`;
@@ -115,11 +145,11 @@ In the Cloudflare dashboard for svaiontech.com:
 ## Deploying to Lightsail
 
 svaiontech.com runs on the Lightsail instance `Svaion_Ubuntu_Singapore-1a` (static IP 47.128.209.168, Singapore):
-- the container from `compose.yaml`, built from a clone of this repo in `/home/ubuntu/svaion-site`;
+- the two containers from `compose.yaml`, built from a clone of this repo in `/home/ubuntu/svaion-site`;
 - Caddy in front, which serves HTTPS for `svaiontech.com` and redirects `www` to it (`/etc/caddy/Caddyfile`);
 - Cloudflare in front of Caddy: both `A` records proxied, SSL/TLS mode Full (strict).
 
-Every push to `main` that passes CI deploys itself. The **Deploy to Lightsail** job SSHes in with a key that can do one thing: run `tools/deploy/update-server.sh` with the tested commit. The script fast-forwards the clone, rebuilds, and waits for the new container to report healthy. If the build or tests fail, the old container keeps serving. The job then checks that the live site answers.
+Every push to `main` that passes CI deploys itself. The **Deploy to Lightsail** job SSHes in with a key that can do one thing: run `tools/deploy/update-server.sh` with the tested commit. The script fast-forwards the clone, rebuilds, and waits for the new containers to report healthy. If the build or tests fail, the old ones keep serving. The job then checks that the live site answers.
 
 The job reads three secrets from the `production` environment (Settings → Environments):
 - `DEPLOY_HOST`: `47.128.209.168`.

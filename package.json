@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "parity": "bash tools/parity/parity.sh reference/homepage-v10.html http://127.0.0.1:4173/ tools/parity/spec.json .parity",
+    "projects": "node server/projects/main.ts",
+    "projects:password": "node server/projects/set-password.ts",
     "preview": "node tools/preview/serve.mjs out --port 4173",
     "check:csp": "node tools/headers/check-csp.mjs http://127.0.0.1:4173"
   },
