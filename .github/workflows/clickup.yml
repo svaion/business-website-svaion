@@ -42,7 +42,7 @@ jobs:
 
             def pushed:
               (.commits | length) as $n
-              | "**\(.sender.login)** \(if .forced then "force-pushed" else "pushed" end)"
+              | "**\(.repository.name)** · \(.sender.login) \(if .forced then "force-pushed" else "pushed" end)"
                 + (if $n == 0 then "" elif $n == 1 then " 1 commit" else " \($n) commits" end)
                 + " to \(.ref | ltrimstr("refs/heads/") | code)",
                 (.commits[:5][] | "- \(.message | code)"),
@@ -51,11 +51,12 @@ jobs:
                 "[View changes](\(.compare))";
 
             def finished:
-              .workflow_run
-              | (if .conclusion == "success" then "✅ **Site deployed**"
-                 elif .conclusion == "cancelled" then "⚠️ **CI on main was cancelled, so this may not be live**"
-                 else "❌ **CI or the deploy failed on main**" end)
-                + ": \(.display_title | code) · [View run](\(.html_url))";
+              .repository.name as $repo
+              | .workflow_run
+              | (if .conclusion == "success" then "✅ **\($repo): site deployed**"
+                 elif .conclusion == "cancelled" then "⚠️ **\($repo): CI on main was cancelled, so this may not be live**"
+                 else "❌ **\($repo): CI or the deploy failed on main**" end)
+                + " · \(.display_title | code) · [View run](\(.html_url))";
 
             {
               type: "message",
