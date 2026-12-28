@@ -61,9 +61,11 @@ export const admin = {
     deleted: (title: string) => `“${title}” is deleted. You can restore it below for 30 days.`,
     restored: (title: string) => `“${title}” is back as a draft.`,
     ordered: "Order saved.",
+    changed: "Someone else changed that project. The list now shows their version, so check it and try again.",
   },
   errors: {
     unreachable: "The server can't be reached. Check your connection and try again. Nothing was saved.",
+    tooLarge: "That's too large to save.",
     photo: "That file can't be read as a photo. Use a JPG, PNG, or WebP.",
   },
 } as const;

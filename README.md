@@ -94,13 +94,13 @@ Dependencies point one way: `app → ui → application → contexts`. ESLint re
 
 ## The projects admin
 
-The team adds, edits, reorders, hides, and deletes projects at `/admin/`, behind one shared password. Changes reach new visitors at once, and pages already open within 15 seconds. Get a client's permission before publishing their name or screenshots.
+The team adds, edits, reorders, hides, and deletes projects at `/admin/`, behind one shared password. Changes reach new visitors at once, and pages already open within 15 seconds. Get a client's permission before publishing their name or screenshots: a photo stays reachable at its own address for 30 days or more after its project is deleted.
 
 **Set or change the password** (at least 12 characters). This logs everyone out, so do it whenever someone leaves the team:
 ```bash
 cd ~/svaion-site && docker compose exec projects node server/projects/set-password.ts
 ```
-Until a password is set, nobody can log in. Five wrong passwords block that address for 15 minutes.
+Until a password is set, nobody can log in. Five wrong passwords block that network for 15 minutes; restarting the service (`docker compose restart projects`) clears every block.
 
 **Where it is kept.** Everything is in the Docker volume `svaion-projects`, which deploys and rebuilds leave alone. Never run `docker compose down --volumes` on the server: it deletes the projects and their backups.
 

@@ -5,6 +5,7 @@ import type { ProjectsView, PublishedProject } from "@/application/projects/view
 import { ProjectFeature } from "./ProjectFeature";
 
 const REFRESH_MS = 15_000;
+const TIMEOUT_MS = 10_000;
 
 /** The published projects, or "failed". Checked again while the page is in view, so what the team publishes shows up on its own. */
 function usePublishedProjects(): readonly PublishedProject[] | "failed" | undefined {
@@ -13,7 +14,7 @@ function usePublishedProjects(): readonly PublishedProject[] | "failed" | undefi
     const load = async () => {
       try {
         // no-cache still asks the server every time, but an unchanged list comes back as an empty 304.
-        const response = await fetch("/api/projects", { cache: "no-cache" });
+        const response = await fetch("/api/projects", { cache: "no-cache", signal: AbortSignal.timeout(TIMEOUT_MS) });
         if (!response.ok) throw new Error(`status ${response.status}`);
         setProjects(await response.json());
       } catch {

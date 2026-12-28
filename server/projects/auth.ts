@@ -1,14 +1,15 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { networkOf } from "./address.ts";
 import { replaceFile } from "./files.ts";
 
 export const SESSION_DAYS = 7;
 export const MIN_PASSWORD = 12;
 const WINDOW = 15 * 60_000;
-const TRIES_PER_ADDRESS = 5;
-// Addresses can be faked by someone who reaches the server around Cloudflare, so all of them share a ceiling too.
-const TRIES_IN_TOTAL = 100;
+const TRIES_PER_NETWORK = 5;
+// Slows a guesser with many addresses. High, because reaching it keeps the team out too.
+const TRIES_IN_TOTAL = 1000;
 
 interface AuthFile {
   readonly salt: string;
@@ -31,7 +32,7 @@ function hashPassword(password: string, salt: string): Promise<Buffer> {
 export class Auth {
   readonly #file: string;
   readonly #now: () => number;
-  #tries: { readonly address: string; readonly at: number }[] = [];
+  #tries: { readonly network: string; readonly at: number }[] = [];
 
   constructor(dir: string, now: () => number = Date.now) {
     this.#file = join(dir, "auth.json");
@@ -55,12 +56,13 @@ export class Auth {
     if (!before) return { ok: false, reason: "unset" };
 
     const now = this.#now();
+    const network = networkOf(address);
     this.#tries = this.#tries.filter((attempt) => attempt.at > now - WINDOW);
-    if (this.#tries.length >= TRIES_IN_TOTAL || this.#tries.filter((attempt) => attempt.address === address).length >= TRIES_PER_ADDRESS) {
+    if (this.#tries.length >= TRIES_IN_TOTAL || this.#tries.filter((attempt) => attempt.network === network).length >= TRIES_PER_NETWORK) {
       return { ok: false, reason: "blocked" };
     }
     // Counted before the slow hash, so guesses sent all at once are counted too.
-    const attempt = { address, at: now };
+    const attempt = { network, at: now };
     this.#tries.push(attempt);
     if (!timingSafeEqual(await hashPassword(password, before.salt), Buffer.from(before.hash, "hex"))) return { ok: false, reason: "wrong" };
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { admin, type Project, type ProjectContent } from "@/application/admin/admin";
 import { ProjectFeature } from "@/ui/projects/ProjectFeature";
-import { call, messageOf, uploadPhoto, type Listing } from "./api";
+import { ApiError, call, messageOf, uploadPhoto, type Listing } from "./api";
 
 const copy = admin.editor;
 const BLANK: ProjectContent = { title: "", summary: "", tags: [], link: "", photo: "", status: "draft" };
@@ -12,10 +12,12 @@ interface Props {
   /** The project to edit, or none to add one. */
   readonly project?: Project;
   readonly onClose: () => void;
+  /** Someone else changed or deleted the project; the list needs their version before it is opened again. */
+  readonly onOutdated: () => void;
   readonly onSaved: (listing: Listing, note: string) => void;
 }
 
-export function Editor({ project, onClose, onSaved }: Props) {
+export function Editor({ project, onClose, onOutdated, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<ProjectContent>(project ?? BLANK);
   const [tags, setTags] = useState((project?.tags ?? []).join(", "));
@@ -48,6 +50,7 @@ export function Editor({ project, onClose, onSaved }: Props) {
       await work();
     } catch (e) {
       setError(messageOf(e));
+      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) onOutdated();
     }
     setBusy(false);
   }

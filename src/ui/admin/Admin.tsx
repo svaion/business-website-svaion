@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { admin, type Project } from "@/application/admin/admin";
 import { Wordmark } from "@/ui/brand/Wordmark";
 import { ProjectPhoto } from "@/ui/projects/ProjectFeature";
@@ -36,25 +36,45 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
   const [dragged, setDragged] = useState<string>();
   const [note, setNote] = useState<{ readonly text: string; readonly failed?: boolean }>({ text: admin.list.hint });
 
-  async function run(work: Promise<Listing>, text: string) {
-    try {
-      onListing(await work);
-      setNote({ text });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onLoggedOut();
-      else setNote({ text: messageOf(error), failed: true });
-    }
+  const [waiting, setWaiting] = useState(0);
+  const queue = useRef({ last: Promise.resolve(), sent: 0 });
+
+  const reload = () => call("GET", "projects").then(onListing, () => undefined);
+
+  /** Sends changes one at a time, in the order they were made. Only the newest one's answer is shown, so an older one can't undo it on screen. */
+  function run(work: () => Promise<Listing>, text: string) {
+    const turn = ++queue.current.sent;
+    setWaiting((count) => count + 1);
+    queue.current.last = queue.current.last.then(async () => {
+      try {
+        const next = await work();
+        if (turn === queue.current.sent) onListing(next);
+        setNote({ text });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) onLoggedOut();
+        else {
+          setNote({ text: error instanceof ApiError && error.status === 409 ? admin.notes.changed : messageOf(error), failed: true });
+          if (turn === queue.current.sent) await reload();
+        }
+      }
+      setWaiting((count) => count - 1);
+    });
   }
 
   function move(id: string, to: number) {
-    const ids = projects.map((project) => project.id).filter((other) => other !== id);
-    ids.splice(to, 0, id);
-    run(call("PUT", "order", { ids }), admin.notes.ordered);
+    const moved = projects.find((project) => project.id === id);
+    if (!moved) return;
+    const next = projects.filter((project) => project !== moved);
+    next.splice(to, 0, moved);
+    // Shown at once, so a second quick click moves it on from here.
+    onListing({ projects: next, deleted });
+    run(() => call("PUT", "order", { ids: next.map((project) => project.id) }), admin.notes.ordered);
   }
 
-  function toggle({ id, title, status }: Project) {
+  function toggle({ id, title, status, updatedAt }: Project) {
+    if (waiting > 0) return;
     const next = status === "published" ? "draft" : "published";
-    run(call("PATCH", `projects/${id}`, { status: next }), admin.notes[next === "published" ? "live" : "draft"](title));
+    run(() => call("PATCH", `projects/${id}`, { status: next, basedOn: updatedAt }), admin.notes[next === "published" ? "live" : "draft"](title));
   }
 
   return (
@@ -118,7 +138,7 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
               {deleted.map((project) => (
                 <li key={project.id}>
                   <div className="admin-name"><strong>{project.title}</strong><span>{admin.deleted.on(project.deletedAt)}</span></div>
-                  <button type="button" className="btn btn-outline btn-sm" aria-label={admin.deleted.restoreLabel(project.title)} onClick={() => run(call("POST", `projects/${project.id}/restore`), admin.notes.restored(project.title))}>{admin.deleted.restore}</button>
+                  <button type="button" className="btn btn-outline btn-sm" aria-label={admin.deleted.restoreLabel(project.title)} onClick={() => run(() => call("POST", `projects/${project.id}/restore`), admin.notes.restored(project.title))}>{admin.deleted.restore}</button>
                 </li>
               ))}
             </ul>
@@ -130,6 +150,7 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
         <Editor
           project={editing === "new" ? undefined : editing}
           onClose={() => setEditing(undefined)}
+          onOutdated={reload}
           onSaved={(next, text) => {
             onListing(next);
             setNote({ text });

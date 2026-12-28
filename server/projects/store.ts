@@ -156,7 +156,8 @@ export class Store {
       const partial = join(this.#backups, "partial");
       rmSync(partial, { recursive: true, force: true });
       mkdirSync(join(partial, "photos"), { recursive: true });
-      writeFileSync(join(partial, "projects.json"), readFileSync(this.#file), { mode: 0o600 });
+      // From memory, which was checked when it was read, so a damaged file is never backed up.
+      writeFileSync(join(partial, "projects.json"), JSON.stringify(this.#projects, null, 2), { mode: 0o600 });
       for (const name of readdirSync(this.#photos)) linkSync(join(this.#photos, name), join(partial, "photos", name));
       renameSync(partial, folder);
     }

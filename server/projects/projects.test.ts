@@ -1,14 +1,16 @@
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { Auth } from "./auth";
+import { replaceFile } from "./files";
 import { BACKUP_DAYS, DAY, RESTORE_DAYS, Store } from "./store";
 
 const PASSWORD = "correct horse battery";
+const CLOUDFLARE = "172.70.1.1";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 let dir: string;
@@ -31,7 +33,7 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
 }
 
 async function logIn(password = PASSWORD, address = "203.0.113.1") {
-  const response = await call("POST", "/api/admin/login", { password }, { "CF-Connecting-IP": address });
+  const response = await call("POST", "/api/admin/login", { password }, { "CF-Connecting-IP": address, "X-Forwarded-For": CLOUDFLARE });
   if (response.status === 200) cookie = response.headers.get("set-cookie")!.split(";")[0];
   return response;
 }
@@ -90,6 +92,20 @@ describe("Logging in", () => {
     expect((await logIn(PASSWORD, "203.0.113.2")).status).toBe(200);
     clock += 16 * 60_000;
     expect((await logIn()).status).toBe(200);
+  });
+
+  it("can't be dodged with faked addresses by someone who goes around Cloudflare", async () => {
+    const guess = (n: number, forwarded: string) =>
+      call("POST", "/api/admin/login", { password: "wrong password" }, { "CF-Connecting-IP": `203.0.113.${n}`, "X-Forwarded-For": forwarded });
+    for (let n = 1; n <= 5; n++) expect((await guess(n, `203.0.113.${n}, 198.51.100.7`)).status).toBe(401);
+    expect((await guess(6, `${CLOUDFLARE}, 198.51.100.7`)).status).toBe(429);
+    expect((await logIn()).status).toBe(200);
+  });
+
+  it("counts one IPv6 network as one address, and doesn't keep the team out because of it", async () => {
+    for (let n = 1; n <= 5; n++) expect((await logIn("wrong password", `2001:db8:1:${n}::1`)).status).toBe(401);
+    expect((await logIn(PASSWORD, "2001:0DB8:1::9")).status).toBe(429);
+    expect((await logIn(PASSWORD, "2001:db8:2::1")).status).toBe(200);
   });
 
   it("ends sessions on logout, after seven days, and when the password changes", async () => {
@@ -240,5 +256,16 @@ describe("Backups", () => {
     const latest = join(dir, "backups", days.at(-1)!);
     expect(JSON.parse(readFileSync(join(latest, "projects.json"), "utf8"))[0].title).toBe("Portal");
     expect(existsSync(join(latest, "photos", basename(project.photo)))).toBe(true);
+  });
+});
+
+describe("Replacing a file", () => {
+  it.skipIf(!existsSync("/dev/full"))("keeps the old version when the disk is full", () => {
+    const file = join(dir, "kept.json");
+    replaceFile(file, "old");
+    symlinkSync("/dev/full", `${file}.next`); // every write to it fails as if the disk were full
+    expect(() => replaceFile(file, "new")).toThrow(/ENOSPC/);
+    expect(readFileSync(file, "utf8")).toBe("old");
+    expect(readdirSync(dir)).not.toContain("kept.json.next");
   });
 });
