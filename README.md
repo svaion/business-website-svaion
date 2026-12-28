@@ -27,6 +27,16 @@ After both pass on a push to `main`, **Deploy to Lightsail** updates svaiontech.
 
 `main` only changes through pull requests. Node.js is pinned in `.node-version`, which CI and Cloudflare Pages read; the Dockerfile must match it.
 
+## ClickUp notifications
+
+`.github/workflows/clickup.yml` posts to a ClickUp channel: one message per push to any branch, and one when CI finishes on `main`, saying whether the site deployed. It runs apart from CI, so a ClickUp problem shows as a warning on its own run and never blocks a merge or a deploy.
+
+It reads three repository secrets (Settings → Secrets and variables → Actions), and sends nothing until all three are set:
+- `CLICKUP_TOKEN`: an API token from ClickUp's Settings → Apps. Messages appear under its owner's name, and it can do anything that person can in ClickUp.
+- `CLICKUP_WORKSPACE_ID` and `CLICKUP_CHANNEL_ID`: which channel to post in.
+
+ClickUp's Free plan allows 1,000 chat messages in total, shared by the whole workspace and never reset. ClickUp also calls its chat API experimental, so if messages stop, check the latest **ClickUp** run on the Actions tab for a warning.
+
 ## Docker
 
 The same site in a container, with nothing to install but Docker:
