@@ -1,0 +1,74 @@
+# Posts to the team's ClickUp channel: one message per push to any branch, and one when CI finishes on main.
+# Separate from ci.yml so that a ClickUp problem can never fail a check or hold up a deploy.
+# Setup and the message limit are in the README, "ClickUp notifications".
+name: ClickUp
+
+on:
+  push:
+    branches: ['**']
+  # GitHub runs this trigger only from the copy of this file on main.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  notify:
+    name: Post to ClickUp
+    # The second line's event check matters: a fork's pull request can also come from a branch called main.
+    if: >-
+      (github.event_name == 'push' && !github.event.deleted) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Commit messages and branch names are other people's text: jq reads them from the event file,
+      # so they never become part of this script, and `code` stops ClickUp from formatting them.
+      - name: Send the message
+        env:
+          TOKEN: ${{ secrets.CLICKUP_TOKEN }}
+          WORKSPACE: ${{ secrets.CLICKUP_WORKSPACE_ID }}
+          CHANNEL: ${{ secrets.CLICKUP_CHANNEL_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$WORKSPACE" ] || [ -z "$CHANNEL" ]; then
+            echo "::notice::Nothing sent: the ClickUp secrets are not set (README, ClickUp notifications)."
+            exit 0
+          fi
+
+          jq '
+            def code: split("\n")[0] | gsub("[`\r]"; "") | if length > 120 then .[:119] + "…" else . end | "`\(.)`";
+
+            def pushed:
+              (.commits | length) as $n
+              | "**\(.repository.name)** · \(.sender.login) \(if .forced then "force-pushed" else "pushed" end)"
+                + (if $n == 0 then "" elif $n == 1 then " 1 commit" else " \($n) commits" end)
+                + " to \(.ref | ltrimstr("refs/heads/") | code)",
+                (.commits[:5][] | "- \(.message | code)"),
+                (if $n > 5 then "- and \($n - 5) more" else empty end),
+                "",
+                "[View changes](\(.compare))";
+
+            def finished:
+              .repository.name as $repo
+              | .workflow_run
+              | (if .conclusion == "success" then "✅ **\($repo): site deployed**"
+                 elif .conclusion == "cancelled" then "⚠️ **\($repo): CI on main was cancelled, so this may not be live**"
+                 else "❌ **\($repo): CI or the deploy failed on main**" end)
+                + " · \(.display_title | code) · [View run](\(.html_url))";
+
+            {
+              type: "message",
+              content_format: "text/md",
+              content: ([if .workflow_run then finished else pushed end] | join("\n"))
+            }
+          ' "$GITHUB_EVENT_PATH" > message.json
+
+          status=$(curl -sS --max-time 30 -o reply.json -w '%{http_code}' \
+            -H "Authorization: $TOKEN" -H 'Content-Type: application/json' --data-binary @message.json \
+            "https://api.clickup.com/api/v3/workspaces/$WORKSPACE/chat/channels/$CHANNEL/messages") || true
+          case "$status" in
+            2??) echo "Sent." ;;
+            *) echo "::warning::ClickUp did not accept the message (HTTP $status): $(head -c 300 reply.json 2>/dev/null | tr -d '\r\n')" ;;
+          esac
