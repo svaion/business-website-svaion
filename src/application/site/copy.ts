@@ -11,6 +11,7 @@ export const siteCopy = {
     menuCloseLabel: "Close menu",
     links: [
       { label: "Services", href: "#services" },
+      { label: "Projects", href: "/projects/" },
       { label: "How we work", href: "#how" },
       { label: "Who it's for", href: "#for" },
       { label: "FAQs", href: "#faq" },

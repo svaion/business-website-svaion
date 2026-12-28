@@ -45,9 +45,11 @@ describe("Privacy notice page", () => {
     }
   });
 
-  it("says the website collects nothing, and why requests still reach the host", () => {
+  it("says what the website collects, and why requests still reach the host", () => {
     const visit = allText(view);
-    expect(visit).toContain("This website has no cookies, no analytics, no forms, and no third-party scripts or fonts.");
+    expect(visit).toContain("This website has no analytics and no third-party scripts or fonts.");
+    expect(visit).toContain("Team login cookie");
+    expect(visit).toContain("Team login form");
     expect(visit).toContain("request logs: your IP address, your browser, the page you asked for, and the time of the request.");
   });
 
@@ -66,6 +68,6 @@ describe("Privacy notice page", () => {
   it("speaks the site's language", () => {
     const words = allText(view);
     expect(words).not.toMatch(/\b(customers?|users?)\b/i);
-    expect(view.head.updated).toBe("October 20, 2026");
+    expect(view.head.updated).toBe("December 28, 2026");
   });
 });

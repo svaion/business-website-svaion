@@ -147,6 +147,10 @@ const checks = [
 ];
 if ((await exists('/privacy/')) === 200) checks.push(['/privacy/', {}]);
 else console.log('/privacy/ not in this build; skipped');
+if ((await exists('/api/health')) === 200) {
+  checks.push(['/projects/', { steps: [['the project list loads', `document.querySelector('.project, .project-list a') && !document.body.innerText.includes("can't be loaded")`]] }]);
+  checks.push(['/admin/', { steps: [['the login form shows', `document.querySelector('.admin-login input[type=password]')`]] }]);
+} else console.log('the projects service is not running; /projects/ and /admin/ skipped');
 checks.push(['/this-page-does-not-exist', { expectStatus: 404 }]);
 
 let failed = 0;

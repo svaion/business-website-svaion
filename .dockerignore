@@ -3,6 +3,8 @@ node_modules
 .next
 out
 .parity
+.projects-data
+.prototype-data
 *.tsbuildinfo
 next-env.d.ts
 .env*

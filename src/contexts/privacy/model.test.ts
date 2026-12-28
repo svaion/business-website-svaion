@@ -22,8 +22,9 @@ describe("Privacy", () => {
     expect(define({ rights: privacyNotice.rights.filter((right) => right.id !== "portability") })).toThrow(DomainError);
   });
 
-  it("declares everything the website collects; today it collects nothing", () => {
-    expect(collectsNothing(privacyNotice.website)).toBe(true);
+  it("declares everything the website collects; today that is only the team's login", () => {
+    expect(collectsNothing(privacyNotice.website)).toBe(false);
+    expect(collectsNothing({ ...privacyNotice.website, cookies: [], forms: [] })).toBe(true);
     expect(define({ website: { ...privacyNotice.website, analytics: [{ name: "Page counter", purpose: " " }] } })).toThrow(DomainError);
   });
 

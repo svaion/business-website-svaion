@@ -9,8 +9,17 @@ export const privacyNotice = definePrivacyNotice(svaion, {
   controller: svaion.legalName,
   contact: svaion.channels.privacy,
   dataProtectionOfficer: { name: null },
-  lastUpdated: "2026-10-20",
-  website: { cookies: [], analytics: [], forms: [], thirdParty: [] },
+  lastUpdated: "2026-12-28",
+  website: {
+    cookies: [
+      { name: "Team login cookie", purpose: "Keeps a member of our team logged in to the page where we manage our projects, for up to 7 days. You never receive it unless you log in there." },
+    ],
+    analytics: [],
+    forms: [
+      { name: "Team login form", purpose: "Lets our team in with a password. To block guessing, it remembers the IP address of each wrong attempt for 15 minutes." },
+    ],
+    thirdParty: [],
+  },
   activities: [
     {
       id: "visit",

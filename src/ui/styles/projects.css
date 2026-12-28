@@ -1,0 +1,18 @@
+/* The projects page: one large photo per project, alternating sides on wide screens. The head card is prose.css's.
+   The admin's preview uses the same project block. Tokens from globals.css. */
+.project-list { display: grid; gap: clamp(56px, 9vw, 120px); align-content: start; min-height: 40vh; padding-block: clamp(40px, 6vw, 80px) clamp(72px, 10vw, 128px); }
+p.project-list { display: block; color: var(--text-secondary); }
+p.project-list a { color: var(--link); }
+.project { display: grid; gap: 24px; align-items: center; }
+.project-photo { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-card); background: var(--well); }
+.project-text { min-width: 0; overflow-wrap: anywhere; }
+.project-tags { margin-top: 20px; font-size: 15px; color: var(--text-secondary); }
+.project-link { display: inline-block; margin-top: 12px; font-size: 16px; font-weight: 600; color: var(--link); text-decoration: none; }
+.project-link:hover { color: var(--link-hover); text-decoration: underline; text-underline-offset: 3px; }
+.project-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.project-more { justify-self: center; }
+@media (min-width: 900px) {
+  .project-list > .project { grid-template-columns: 7fr 4fr; gap: 64px; }
+  .project-list > .project:nth-child(even) { grid-template-columns: 4fr 7fr; }
+  .project-list > .project:nth-child(even) .project-photo { order: 2; }
+}

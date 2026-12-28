@@ -2,9 +2,10 @@
 // Serves the static export the way Cloudflare Pages does, so a preview shows production behavior:
 // _headers applied, /about -> /about/ redirects, /about/ -> about/index.html, .html stripped,
 // and 404.html with status 404 for anything else.
-// usage: node tools/preview/serve.mjs [dir=out] [--port 4173] [--host 127.0.0.1] [--headers file]
+// /api/ and /photos/ go to the projects service (npm run projects), as nginx sends them in production.
+// usage: node tools/preview/serve.mjs [dir=out] [--port 4173] [--host 127.0.0.1] [--headers file] [--projects http://127.0.0.1:8081]
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 
 const argv = process.argv.slice(2);
@@ -16,6 +17,7 @@ const option = (name, fallback) => {
 };
 const port = Number(option('port', 4173));
 const host = option('host', '127.0.0.1');
+const projects = option('projects', 'http://127.0.0.1:8081');
 const headersOverride = option('headers', null);
 const root = resolve(argv[0] || 'out');
 if (!existsSync(join(root, 'index.html'))) {
@@ -103,7 +105,20 @@ function route(pathname) {
   return { status: 404 };
 }
 
+function forward(req, res) {
+  const upstream = request(new URL(req.url, projects), { method: req.method, headers: req.headers }, (answer) => {
+    res.writeHead(answer.statusCode, answer.headers);
+    answer.pipe(res);
+  });
+  upstream.on('error', () => {
+    if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('The projects service is not running; start it with npm run projects\n');
+  });
+  req.pipe(upstream);
+}
+
 const server = createServer((req, res) => {
+  if (/^\/(api|photos)\//.test(req.url)) return forward(req, res);
   const url = new URL(req.url, `http://${req.headers.host || host}`);
   let pathname;
   try {

@@ -4,7 +4,10 @@ import { siteCopy } from "./copy";
 import type { EmailLink, Link, SiteChromeView, SiteMeta } from "./view";
 
 /** Every page of the site. Paths end in a slash, matching how the static export writes them. */
-export const routes = { home: "/", privacy: "/privacy/" } as const;
+export const routes = { home: "/", projects: "/projects/", privacy: "/privacy/" } as const;
+
+/** For the team only: no page links to it, and search engines are told not to list it. */
+export const adminRoute = "/admin/";
 
 /** The homepage links to its own sections; every other page links back into it. */
 export type Placement = "homepage" | "subpage";
@@ -13,9 +16,9 @@ export function emailLink(channel: ContactChannel): EmailLink {
   return { address: channel.address, href: mailto(channel) };
 }
 
-/** A section link that works from wherever it is placed. */
+/** A link that works from wherever it is placed: sections need the homepage in front, pages don't. */
 export function sectionLink(link: Link, placement: Placement): Link {
-  return placement === "homepage" ? link : { ...link, href: `${routes.home}${link.href}` };
+  return placement === "homepage" || !link.href.startsWith("#") ? link : { ...link, href: `${routes.home}${link.href}` };
 }
 
 export function getSiteMeta(): SiteMeta {
