@@ -17,7 +17,6 @@ services:
     restart: unless-stopped
     logging: *logging
     read_only: true
-    mem_limit: 256m
     tmpfs:
       - /tmp:size=64m
     cap_drop:
