@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -239,6 +239,16 @@ describe("Photos", () => {
     utimesSync(file, new Date(clock - 2 * DAY), new Date(clock - 2 * DAY));
     store.maintain();
     expect(existsSync(file)).toBe(false);
+  });
+
+  it("logs a photo the disk can't read, and keeps serving", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const name = "00000000-0000-4000-8000-000000000000.png";
+    mkdirSync(join(dir, "photos", name));
+    await expect(fetch(`${base}/photos/${name}`).then((response) => response.arrayBuffer())).rejects.toThrow();
+    expect(logged).toHaveBeenCalledWith(expect.objectContaining({ code: "EISDIR" }));
+    logged.mockRestore();
+    expect((await fetch(`${base}/api/health`)).status).toBe(200);
   });
 });
 

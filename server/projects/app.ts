@@ -77,8 +77,10 @@ export function createApp({ store, auth }: { store: Store; auth: Auth }): Reques
       const photo = store.photo(path);
       if (!photo) return send(res, 404, { error: "Not found." });
       res.writeHead(200, { ...SECURITY, "Content-Type": PHOTO_TYPES[path.split(".")[1]], "Content-Length": photo.size, "Cache-Control": "public, max-age=31536000, immutable" });
-      // Fails only when the visitor leaves partway; either way the file is closed.
-      pipeline(photo.bytes, res, () => undefined);
+      // Closes the file even when the visitor leaves partway, which isn't worth logging.
+      pipeline(photo.bytes, res, (error) => {
+        if (error && error.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error(error);
+      });
       return;
     }
 
