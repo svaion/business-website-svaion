@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
+import { pipeline } from "node:stream";
 import { PHOTO_PATH } from "../../src/contexts/portfolio/model.ts";
 import { DomainError } from "../../src/contexts/shared/invariant.ts";
 import { visitorAddress } from "./address.ts";
@@ -75,8 +76,9 @@ export function createApp({ store, auth }: { store: Store; auth: Auth }): Reques
     if (method === "GET" && PHOTO_PATH.test(path)) {
       const photo = store.photo(path);
       if (!photo) return send(res, 404, { error: "Not found." });
-      res.writeHead(200, { ...SECURITY, "Content-Type": PHOTO_TYPES[path.split(".")[1]], "Content-Length": photo.length, "Cache-Control": "public, max-age=31536000, immutable" });
-      res.end(photo);
+      res.writeHead(200, { ...SECURITY, "Content-Type": PHOTO_TYPES[path.split(".")[1]], "Content-Length": photo.size, "Cache-Control": "public, max-age=31536000, immutable" });
+      // Fails only when the visitor leaves partway; either way the file is closed.
+      pipeline(photo.bytes, res, () => undefined);
       return;
     }
 

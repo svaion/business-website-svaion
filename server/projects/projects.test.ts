@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -243,6 +243,14 @@ describe("Photos", () => {
 });
 
 describe("Backups", () => {
+  it("backs up what the service holds, even if the file on disk was damaged since", () => {
+    store.create({ title: "Portal", status: "draft" });
+    writeFileSync(join(dir, "projects.json"), "[{");
+    store.maintain();
+    const [day] = readdirSync(join(dir, "backups"));
+    expect(JSON.parse(readFileSync(join(dir, "backups", day, "projects.json"), "utf8"))).toMatchObject([{ title: "Portal" }]);
+  });
+
   it("keeps the last 14 days, each complete with its photos", async () => {
     await logIn();
     const project = await publish("Portal");

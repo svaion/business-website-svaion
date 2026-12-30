@@ -20,7 +20,8 @@ const maintain = () => {
 maintain();
 setInterval(maintain, 60 * 60_000).unref();
 
-const server = createServer({ requestTimeout: 60_000 }, createApp({ store, auth: new Auth(dir) }));
+// Includes the time a photo takes to upload on a slow connection.
+const server = createServer({ requestTimeout: 5 * 60_000 }, createApp({ store, auth: new Auth(dir) }));
 server.listen(port, host, () => console.log(`projects: http://${host}:${port}, data in ${dir}`));
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {

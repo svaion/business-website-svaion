@@ -36,28 +36,36 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
   const [dragged, setDragged] = useState<string>();
   const [note, setNote] = useState<{ readonly text: string; readonly failed?: boolean }>({ text: admin.list.hint });
 
-  const [waiting, setWaiting] = useState(0);
-  const queue = useRef({ last: Promise.resolve(), sent: 0 });
+  // `saved` is the list as the server last sent it; the screen can be ahead of it while a move is on its way.
+  const queue = useRef({ last: Promise.resolve(), sent: 0, failed: false, saved: listing });
 
-  const reload = () => call("GET", "projects").then(onListing, () => undefined);
+  function show(next: Listing) {
+    queue.current.saved = next;
+    onListing(next);
+  }
 
-  /** Sends changes one at a time, in the order they were made. Only the newest one's answer is shown, so an older one can't undo it on screen. */
-  function run(work: () => Promise<Listing>, text: string) {
-    const turn = ++queue.current.sent;
-    setWaiting((count) => count + 1);
-    queue.current.last = queue.current.last.then(async () => {
+  const reload = () => call("GET", "projects").then(show, () => onListing(queue.current.saved));
+
+  /**
+   * Sends changes one at a time, in the order they were made. Only the newest one's answer is shown, so an older one can't
+   * undo it on screen, and a failure stays on screen until everything sent with it is done.
+   */
+  function run(work: (saved: Listing) => Promise<Listing>, text: string) {
+    const state = queue.current;
+    const turn = ++state.sent;
+    state.last = state.last.then(async () => {
       try {
-        const next = await work();
-        if (turn === queue.current.sent) onListing(next);
-        setNote({ text });
+        const next = await work(state.saved);
+        state.saved = next;
+        if (turn === state.sent) onListing(next);
+        if (!state.failed) setNote({ text });
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) onLoggedOut();
-        else {
-          setNote({ text: error instanceof ApiError && error.status === 409 ? admin.notes.changed : messageOf(error), failed: true });
-          if (turn === queue.current.sent) await reload();
-        }
+        if (error instanceof ApiError && error.status === 401) return onLoggedOut();
+        state.failed = true;
+        setNote({ text: error instanceof ApiError && error.status === 409 ? admin.notes.changed : messageOf(error), failed: true });
+        if (turn === state.sent) await reload();
       }
-      setWaiting((count) => count - 1);
+      if (turn === state.sent) state.failed = false;
     });
   }
 
@@ -71,10 +79,10 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
     run(() => call("PUT", "order", { ids: next.map((project) => project.id) }), admin.notes.ordered);
   }
 
-  function toggle({ id, title, status, updatedAt }: Project) {
-    if (waiting > 0) return;
+  function toggle({ id, title, status }: Project) {
     const next = status === "published" ? "draft" : "published";
-    run(() => call("PATCH", `projects/${id}`, { status: next, basedOn: updatedAt }), admin.notes[next === "published" ? "live" : "draft"](title));
+    const basedOn = (saved: Listing) => saved.projects.find((project) => project.id === id)?.updatedAt;
+    run((saved) => call("PATCH", `projects/${id}`, { status: next, basedOn: basedOn(saved) }), admin.notes[next === "published" ? "live" : "draft"](title));
   }
 
   return (
@@ -152,7 +160,7 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
           onClose={() => setEditing(undefined)}
           onOutdated={reload}
           onSaved={(next, text) => {
-            onListing(next);
+            show(next);
             setNote({ text });
             setEditing(undefined);
           }}

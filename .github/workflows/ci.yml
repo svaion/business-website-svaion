@@ -71,6 +71,9 @@ jobs:
           docker compose up --build --detach --wait
           test "$(curl -fsS http://127.0.0.1:8080/api/projects)" = "[]"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/admin/projects)" = 401
+          # Turned away early: at this speed the whole upload would take 50 seconds.
+          head -c 5000000 /dev/zero > upload
+          test "$(curl -s -m 15 --limit-rate 100k -o /dev/null -w '%{http_code}' --data-binary @upload http://127.0.0.1:8080/api/admin/photos)" = 401
           docker compose exec -T projects node -e "require('node:fs').writeFileSync('/data/kept', 'yes')"
           docker compose up --detach --wait --force-recreate
           test "$(docker compose exec -T projects cat /data/kept)" = yes
