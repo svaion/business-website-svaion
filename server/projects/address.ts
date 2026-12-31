@@ -16,7 +16,7 @@ for (const range of CLOUDFLARE) {
 const plain = (address: string) => address.trim().replace(/^::ffff:(?=\d+\.)/i, "");
 
 /**
- * Who is asking. Caddy adds the address that connected to it at the end of X-Forwarded-For. Cloudflare's own header is
+ * Who is asking. The proxy in front (nginx, README "Deploying to Lightsail") adds the address that connected to it at the end of X-Forwarded-For. Cloudflare's own header is
  * believed only when that was Cloudflare, because anyone who reaches the server directly can write whatever they like there.
  */
 export function visitorAddress(headers: IncomingHttpHeaders, socket = ""): string {
