@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { Readable } from "node:stream";
 import { defineProjectContent, type DeletedProject, type Project, type ProjectContent, type PublishedProject } from "../../src/contexts/portfolio/model.ts";
 import { replaceFile } from "./files.ts";
 
@@ -130,9 +131,17 @@ export class Store {
     return `/photos/${name}`;
   }
 
-  photo(path: string): Buffer | null {
+  /** Read from disk as it is sent, so slow visitors don't each hold a whole photo in memory. */
+  photo(path: string): { readonly size: number; readonly bytes: Readable } | null {
     const file = join(this.#photos, basename(path));
-    return existsSync(file) ? readFileSync(file) : null;
+    if (!existsSync(file)) return null;
+    const open = openSync(file, "r");
+    try {
+      return { size: fstatSync(open).size, bytes: createReadStream(file, { fd: open }) };
+    } catch (error) {
+      closeSync(open);
+      throw error;
+    }
   }
 
   /** Daily upkeep; safe to run as often as you like. */
@@ -156,7 +165,8 @@ export class Store {
       const partial = join(this.#backups, "partial");
       rmSync(partial, { recursive: true, force: true });
       mkdirSync(join(partial, "photos"), { recursive: true });
-      writeFileSync(join(partial, "projects.json"), readFileSync(this.#file), { mode: 0o600 });
+      // From memory, which was checked when it was read, so a damaged file is never backed up.
+      writeFileSync(join(partial, "projects.json"), JSON.stringify(this.#projects, null, 2), { mode: 0o600 });
       for (const name of readdirSync(this.#photos)) linkSync(join(this.#photos, name), join(partial, "photos", name));
       renameSync(partial, folder);
     }

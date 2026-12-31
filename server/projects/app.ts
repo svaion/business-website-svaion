@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
+import { pipeline } from "node:stream";
 import { PHOTO_PATH } from "../../src/contexts/portfolio/model.ts";
 import { DomainError } from "../../src/contexts/shared/invariant.ts";
+import { visitorAddress } from "./address.ts";
 import { SESSION_DAYS, type Auth } from "./auth.ts";
 import { StoreError, type Store } from "./store.ts";
 
@@ -50,11 +52,6 @@ function tokenOf(req: IncomingMessage): string | undefined {
   return (req.headers.cookie ?? "").split(/;\s*/).find((part) => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
 }
 
-function addressOf(req: IncomingMessage): string {
-  const [visitor] = [req.headers["cf-connecting-ip"] ?? req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? ""].flat();
-  return visitor.split(",")[0].trim();
-}
-
 export function createApp({ store, auth }: { store: Store; auth: Auth }): RequestListener {
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = (req.url ?? "/").split("?")[0];
@@ -79,8 +76,11 @@ export function createApp({ store, auth }: { store: Store; auth: Auth }): Reques
     if (method === "GET" && PHOTO_PATH.test(path)) {
       const photo = store.photo(path);
       if (!photo) return send(res, 404, { error: "Not found." });
-      res.writeHead(200, { ...SECURITY, "Content-Type": PHOTO_TYPES[path.split(".")[1]], "Content-Length": photo.length, "Cache-Control": "public, max-age=31536000, immutable" });
-      res.end(photo);
+      res.writeHead(200, { ...SECURITY, "Content-Type": PHOTO_TYPES[path.split(".")[1]], "Content-Length": photo.size, "Cache-Control": "public, max-age=31536000, immutable" });
+      // Closes the file even when the visitor leaves partway, which isn't worth logging.
+      pipeline(photo.bytes, res, (error) => {
+        if (error && error.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error(error);
+      });
       return;
     }
 
@@ -95,7 +95,7 @@ export function createApp({ store, auth }: { store: Store; auth: Auth }): Reques
 
     if (route === "POST /api/admin/login") {
       const { password } = await readJson(req);
-      const result = await auth.logIn(typeof password === "string" ? password : "", addressOf(req));
+      const result = await auth.logIn(typeof password === "string" ? password : "", visitorAddress(req.headers, req.socket.remoteAddress));
       if (result.ok) return send(res, 200, { loggedIn: true }, { "Set-Cookie": cookie(result.token, SESSION_DAYS * 86_400) });
       if (result.reason === "wrong") return send(res, 401, { error: "That password isn't right." });
       if (result.reason === "blocked") return send(res, 429, { error: "Too many wrong passwords. Try again in 15 minutes." });

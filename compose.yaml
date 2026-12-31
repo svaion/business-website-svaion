@@ -1,5 +1,11 @@
 # docker compose up --build -d   → http://localhost:8080
 # Bound to this machine only. On a server, put TLS in front (Cloudflare or a reverse proxy) before opening it up.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   site:
     build:
@@ -9,9 +15,10 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     restart: unless-stopped
+    logging: *logging
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
     cap_drop:
       - ALL
     security_opt:
@@ -25,12 +32,13 @@ services:
     image: svaion-projects
     init: true
     restart: unless-stopped
+    logging: *logging
     read_only: true
     mem_limit: 256m
     volumes:
       - projects:/data
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
     cap_drop:
       - ALL
     security_opt:

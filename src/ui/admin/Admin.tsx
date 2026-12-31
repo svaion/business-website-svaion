@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { admin, type Project } from "@/application/admin/admin";
 import { Wordmark } from "@/ui/brand/Wordmark";
 import { ProjectPhoto } from "@/ui/projects/ProjectFeature";
-import { ApiError, call, messageOf, type Listing } from "./api";
+import { call, messageOf, type Listing } from "./api";
+import { Changes, type Note } from "./changes";
 import { Editor } from "./Editor";
 import { Login } from "./Login";
 
@@ -34,27 +35,16 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
   const { projects, deleted } = listing;
   const [editing, setEditing] = useState<Project | "new">();
   const [dragged, setDragged] = useState<string>();
-  const [note, setNote] = useState<{ readonly text: string; readonly failed?: boolean }>({ text: admin.list.hint });
+  const [note, setNote] = useState<Note>({ text: admin.list.hint });
 
-  async function run(work: Promise<Listing>, text: string) {
-    try {
-      onListing(await work);
-      setNote({ text });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onLoggedOut();
-      else setNote({ text: messageOf(error), failed: true });
-    }
-  }
+  const [changes] = useState(() => new Changes(listing, { list: onListing, note: setNote, loggedOut: onLoggedOut }));
 
   function move(id: string, to: number) {
-    const ids = projects.map((project) => project.id).filter((other) => other !== id);
-    ids.splice(to, 0, id);
-    run(call("PUT", "order", { ids }), admin.notes.ordered);
-  }
-
-  function toggle({ id, title, status }: Project) {
-    const next = status === "published" ? "draft" : "published";
-    run(call("PATCH", `projects/${id}`, { status: next }), admin.notes[next === "published" ? "live" : "draft"](title));
+    const moved = projects.find((project) => project.id === id);
+    if (!moved) return;
+    const next = projects.filter((project) => project !== moved);
+    next.splice(to, 0, moved);
+    changes.move(next);
   }
 
   return (
@@ -63,7 +53,7 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
         <Wordmark className="wordmark" aria-hidden="true" focusable="false" />
         <div>
           <a href={admin.top.viewHref} target="_blank">{admin.top.view}</a>
-          <button type="button" className="admin-quiet" onClick={() => call("POST", "logout").then(onLoggedOut, (error) => setNote({ text: messageOf(error), failed: true }))}>{admin.top.logOut}</button>
+          <button type="button" className="admin-quiet" onClick={() => call("POST", "logout").then(() => changes.leave(), (error) => setNote({ text: messageOf(error), failed: true }))}>{admin.top.logOut}</button>
         </div>
       </header>
 
@@ -101,7 +91,7 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
                 </div>
                 <ProjectPhoto photo={project.photo} />
                 <div className="admin-name"><strong>{project.title}</strong><span>{project.tags.join(" · ")}</span></div>
-                <button type="button" role="switch" className="admin-switch" aria-checked={project.status === "published"} aria-label={admin.list.publishLabel(project.title)} onClick={() => toggle(project)}>
+                <button type="button" role="switch" className="admin-switch" aria-checked={project.status === "published"} aria-label={admin.list.publishLabel(project.title)} onClick={() => changes.toggle(project)}>
                   <i aria-hidden="true" />{project.status === "published" ? admin.list.published : admin.list.draft}
                 </button>
                 <button type="button" className="btn btn-outline btn-sm" aria-label={admin.list.editLabel(project.title)} onClick={() => setEditing(project)}>{admin.list.edit}</button>
@@ -118,7 +108,7 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
               {deleted.map((project) => (
                 <li key={project.id}>
                   <div className="admin-name"><strong>{project.title}</strong><span>{admin.deleted.on(project.deletedAt)}</span></div>
-                  <button type="button" className="btn btn-outline btn-sm" aria-label={admin.deleted.restoreLabel(project.title)} onClick={() => run(call("POST", `projects/${project.id}/restore`), admin.notes.restored(project.title))}>{admin.deleted.restore}</button>
+                  <button type="button" className="btn btn-outline btn-sm" aria-label={admin.deleted.restoreLabel(project.title)} onClick={() => changes.restore(project)}>{admin.deleted.restore}</button>
                 </li>
               ))}
             </ul>
@@ -130,8 +120,9 @@ function Projects({ listing, onListing, onLoggedOut }: { listing: Listing; onLis
         <Editor
           project={editing === "new" ? undefined : editing}
           onClose={() => setEditing(undefined)}
+          onOutdated={() => changes.reload()}
           onSaved={(next, text) => {
-            onListing(next);
+            changes.show(next);
             setNote({ text });
             setEditing(undefined);
           }}
