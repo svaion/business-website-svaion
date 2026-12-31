@@ -163,7 +163,7 @@ svaiontech.com runs on the Lightsail instance `Personal_Plan1_Docker_Singapore-1
 
 Every push to `main` that passes CI deploys itself:
 1. **Publish images** pushes the two images CI just tested to GitHub's registry (`ghcr.io/svaion/business-website-svaion/site` and `/projects`), named after the commit.
-2. **Deploy to Lightsail** SSHes in with a key that can do one thing: run `tools/deploy/update-server.sh` with that commit. The script downloads the images, fast-forwards the clone, and waits for the new containers to report healthy. If the build, tests or download fail, the old ones keep serving. The job then checks that the live site answers.
+2. **Deploy to Lightsail** SSHes in with a key that can do one thing: run `tools/deploy/update-server.sh` with that commit and the images' digests. The script downloads exactly those images, fast-forwards the clone, and waits for the new containers to report healthy. If the build, tests or download fail, the old ones keep serving. The job then checks that the live site answers.
 
 The deploy job reads three secrets from the `production` environment (Settings → Environments):
 - `DEPLOY_HOST`: `18.140.133.42`.
@@ -192,5 +192,5 @@ networks:
     external: true
 ```
 
-To deploy by hand, open **CI** on the Actions tab and choose **Run workflow** on `main`. Do this once a month too: it rebuilds with the latest nginx and Alpine security fixes.
+To deploy by hand, open **CI** on the Actions tab and choose **Run workflow** on `main`. Do this once a month too: it rebuilds the site's image with the latest nginx and Alpine security fixes. The projects service's image is pinned, so its fixes come from raising the Node.js version in `.node-version` and the Dockerfile.
 To roll back, revert the commit on `main`; the revert deploys like any other change.

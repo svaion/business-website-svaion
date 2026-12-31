@@ -20,7 +20,7 @@ jobs:
     # The second line's event check matters: a fork's pull request can also come from a branch called main.
     if: >-
       (github.event_name == 'push' && !github.event.deleted) ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push')
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

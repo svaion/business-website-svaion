@@ -101,11 +101,16 @@ jobs:
     timeout-minutes: 10
     permissions:
       packages: write
+    outputs:
+      site: ${{ steps.push.outputs.site }}
+      projects: ${{ steps.push.outputs.projects }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: images
       - name: Push the tested images, named after the commit
+        id: push
+        shell: bash
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -113,7 +118,11 @@ jobs:
           docker login ghcr.io --username github --password-stdin <<< "$TOKEN"
           for name in site projects; do
             docker tag "svaion-$name" "ghcr.io/$GITHUB_REPOSITORY/$name:$GITHUB_SHA"
-            docker push "ghcr.io/$GITHUB_REPOSITORY/$name:$GITHUB_SHA"
+            docker push "ghcr.io/$GITHUB_REPOSITORY/$name:$GITHUB_SHA" | tee push.log
+            # What the server downloads: a tag can be overwritten, a digest can't.
+            digest=$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' push.log)
+            test -n "$digest"
+            echo "$name=$digest" >> "$GITHUB_OUTPUT"
           done
 
   deploy:
@@ -137,11 +146,12 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           HOST: ${{ secrets.DEPLOY_HOST }}
           TOKEN: ${{ github.token }}
+          IMAGES: ${{ needs.publish.outputs.site }} ${{ needs.publish.outputs.projects }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes -o BatchMode=yes "ubuntu@$HOST" "$GITHUB_SHA" <<< "$TOKEN"
+          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes -o BatchMode=yes "ubuntu@$HOST" "$GITHUB_SHA $IMAGES" <<< "$TOKEN"
       - name: The live site answers
         run: |
           curl --retry 10 --retry-all-errors --retry-delay 3 -fsS -o /dev/null https://svaiontech.com/
