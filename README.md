@@ -23,7 +23,7 @@ Every pull request runs `.github/workflows/ci.yml`. Its two jobs must pass befor
 
 The first job also runs the projects service; the second also runs both containers together.
 
-After both pass on a push to `main`, **Deploy to Lightsail** updates svaiontech.com (see Deploying to Lightsail).
+After both pass on `main`, **Publish images** and **Deploy to Lightsail** update svaiontech.com (see Deploying to Lightsail).
 
 `main` only changes through pull requests. Node.js is pinned in `.node-version`, which CI and Cloudflare Pages read; the Dockerfile must match it.
 
@@ -51,7 +51,7 @@ docker build --target export --output type=local,dest=out .   # only the static 
 - nginx serves the files with the same headers, redirects, and 404s as Cloudflare Pages. `tools/docker/nginx-locations.mjs` turns `out/_headers` into nginx config, so headers are still defined once, in `tools/headers/write-headers.mjs`.
 - To check a running container: `node tools/headers/check-csp.mjs http://127.0.0.1:8080`.
 - The container runs as a non-root user with a read-only filesystem, bound to this machine only.
-- On a server, put TLS in front (Cloudflare or a reverse proxy). Rebuild monthly with `docker compose build --pull` to pick up nginx and Alpine security fixes.
+- On a server, put TLS in front (Cloudflare or a reverse proxy). Rebuild monthly to pick up nginx and Alpine security fixes (for the live site, see Deploying to Lightsail).
 
 ## Pages
 
@@ -108,7 +108,7 @@ Until a password is set, nobody can log in. Five wrong passwords block that netw
 ```bash
 docker compose stop projects
 docker compose run --rm projects sh -c 'cp /data/backups/2026-12-28/projects.json /data/ && cp -n /data/backups/2026-12-28/photos/* /data/photos/'
-docker compose up -d --wait
+docker compose up --no-build -d --wait
 ```
 
 **Locally:** `npm run projects:password` once, then `npm run projects` and `npm run preview` side by side after a build. The data goes in `.projects-data/`. `npm run dev` shows the pages, but without the service.
@@ -154,16 +154,20 @@ In the Cloudflare dashboard for svaiontech.com:
 
 ## Deploying to Lightsail
 
-svaiontech.com runs on the Lightsail instance `Svaion_Ubuntu_Singapore-1a` (static IP 47.128.209.168, Singapore):
-- the two containers from `compose.yaml`, built from a clone of this repo in `/home/ubuntu/svaion-site`;
-- Caddy in front, which serves HTTPS for `svaiontech.com` and redirects `www` to it (`/etc/caddy/Caddyfile`);
-- Cloudflare in front of Caddy: both `A` records proxied, SSL/TLS mode Full (strict).
+svaiontech.com runs on the Lightsail instance `Personal_Plan1_Docker_Singapore-1a` (static IP 18.140.133.42, Singapore), which other sites share:
+- the two containers from `compose.yaml`, started from a clone of this repo in `/home/ubuntu/svaion-site`;
+- an nginx container in front, which serves HTTPS for every site there and redirects `www` to `svaiontech.com`. Its config and certificates are looked after in `emsurban/aws-lightsail-website-proxy-infra`;
+- Cloudflare in front of that: both `A` records proxied, SSL/TLS mode Full (strict).
 
-Every push to `main` that passes CI deploys itself. The **Deploy to Lightsail** job SSHes in with a key that can do one thing: run `tools/deploy/update-server.sh` with the tested commit. The script fast-forwards the clone, rebuilds, and waits for the new containers to report healthy. If the build or tests fail, the old ones keep serving. The job then checks that the live site answers.
+**Never build on the server.** It has under 1 GB of memory, so a build could take every site on it down. GitHub builds the images, and the server only downloads them.
 
-The job reads three secrets from the `production` environment (Settings → Environments):
-- `DEPLOY_HOST`: `47.128.209.168`.
-- `DEPLOY_KNOWN_HOSTS`: the server's host key, from `ssh-keyscan -t ed25519 47.128.209.168`. Check its fingerprint against `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server.
+Every push to `main` that passes CI deploys itself:
+1. **Publish images** pushes the two images CI just tested to GitHub's registry (`ghcr.io/svaion/business-website-svaion/site` and `/projects`), named after the commit.
+2. **Deploy to Lightsail** SSHes in with a key that can do one thing: run `tools/deploy/update-server.sh` with that commit and the images' digests. The script downloads exactly those images, fast-forwards the clone, and waits for the new containers to report healthy. If the build, tests or download fail, the old ones keep serving. The job then checks that the live site answers.
+
+The deploy job reads three secrets from the `production` environment (Settings → Environments):
+- `DEPLOY_HOST`: `18.140.133.42`.
+- `DEPLOY_KNOWN_HOSTS`: the server's host key, from `ssh-keyscan -t ed25519 18.140.133.42`. Check its fingerprint against `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server.
 - `DEPLOY_SSH_KEY`: the private half of a key used only for deploys.
 
 Its public half goes on its own line in the server's `~/.ssh/authorized_keys`, pinned to the script:
@@ -172,6 +176,21 @@ Its public half goes on its own line in the server's `~/.ssh/authorized_keys`, p
 command="/home/ubuntu/svaion-site/tools/deploy/update-server.sh",restrict ssh-ed25519 AAAA… github-deploy
 ```
 
-To deploy by hand, or after changing the server: `cd ~/svaion-site && git pull && docker compose up --build -d --wait`.
+The clone also holds `compose.override.yaml`, which isn't in git because it only works on that server. It puts the site on the proxy's network, and without it the proxy can't reach the site:
+
+```yaml
+services:
+  site:
+    networks:
+      default:
+      web:
+        aliases:
+          - business-website-svaion
+
+networks:
+  web:
+    external: true
+```
+
+To deploy by hand, open **CI** on the Actions tab and choose **Run workflow** on `main`. Do this once a month too: it rebuilds the site's image with the latest nginx and Alpine security fixes. The projects service's image is pinned, so its fixes come from raising the Node.js version in `.node-version` and the Dockerfile.
 To roll back, revert the commit on `main`; the revert deploys like any other change.
-Once a month, run `docker compose build --pull && docker compose up -d --wait` to pick up nginx and Alpine security fixes.
